@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Treasury Rates Observatory 3D</title>
+<style>
+:root{--c:#5ef2ff;--m:#b36bff}
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#04060f;color:#e8f1ff;font-family:Inter,system-ui,sans-serif}
+canvas{display:block}
+#ui{position:fixed;inset:0;pointer-events:none}
+.p{position:absolute;background:rgba(10,16,34,.62);backdrop-filter:blur(14px);border:1px solid rgba(94,242,255,.25);border-radius:16px;padding:16px 20px;box-shadow:0 0 40px rgba(94,242,255,.08)}
+#t{top:20px;left:20px;max-width:380px}
+h1{margin:0 0 6px;font-size:22px;background:linear-gradient(90deg,var(--c),var(--m));-webkit-background-clip:text;color:transparent}
+p{margin:4px 0;font-size:13px;color:#9fb3d6;line-height:1.45}
+#s{bottom:20px;left:20px;font-size:13px}
+#k{top:20px;right:20px;min-width:230px}
+.r{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px}.r i{width:12px;height:12px;border-radius:3px}.r b{margin-left:auto;font-variant-numeric:tabular-nums}
+#tip{position:fixed;display:none;pointer-events:none;background:#0a1228;border:1px solid var(--c);border-radius:10px;padding:8px 12px;font-size:12px}
+button{pointer-events:auto;background:linear-gradient(90deg,var(--c),var(--m));border:0;border-radius:10px;padding:8px 14px;font-weight:700;cursor:pointer;color:#04060f;margin-top:8px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#888;margin-right:6px}
+</style></head><body>
+<div id="ui">
+<div class="p" id="t"><h1>Treasury Rates Observatory</h1>
+<p>Average interest rate on U.S. marketable Treasury debt, by security type, month by month. Height = rate (%). Drag to orbit, scroll to zoom, hover a bar.</p>
+<p style="font-size:11px">Source: U.S. Treasury FiscalData, Average Interest Rates API. Fetched live on every load.</p></div>
+<div class="p" id="k"><div style="font-size:12px;color:#9fb3d6;margin-bottom:4px" id="kd">Latest month</div><div id="kl"></div></div>
+<div class="p" id="s"><span class="dot" id="dot"></span><span id="st">Connecting…</span><br><button id="rf">Refresh data</button> <button id="au">Auto-rotate: on</button></div>
+</div><div id="tip"></div>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const TYPES=[["Treasury Bills","Bills","#5ef2ff"],["Treasury Notes","Notes","#7c8cff"],["Treasury Bonds","Bonds","#b36bff"],["Treasury Inflation-Protected Securities (TIPS)","TIPS","#ff6bd6"],["Treasury Floating Rate Notes (FRN)","FRN","#ffd166"]];
+const MONTHS=36;
+const API="https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/avg_interest_rates?fields=record_date,security_desc,avg_interest_rate_amt&filter=security_type_desc:eq:Marketable,security_desc:in:("+TYPES.map(t=>t[0]).join(",")+")&sort=-record_date&page[size]=400";
+const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x04060f,.018);
+const cam=new THREE.PerspectiveCamera(50,innerWidth/innerHeight,.1,300);cam.position.set(28,22,34);
+const ren=new THREE.WebGLRenderer({antialias:true});ren.setSize(innerWidth,innerHeight);ren.setPixelRatio(Math.min(devicePixelRatio,2));document.body.appendChild(ren.domElement);
+const ctl=new OrbitControls(cam,ren.domElement);ctl.enableDamping=true;ctl.autoRotate=true;ctl.autoRotateSpeed=.6;ctl.target.set(0,3,0);
+scene.add(new THREE.AmbientLight(0x8899ff,.7));const dl=new THREE.DirectionalLight(0xffffff,1.4);dl.position.set(20,40,20);scene.add(dl);
+const grid=new THREE.GridHelper(80,40,0x5ef2ff,0x16264a);grid.material.opacity=.35;grid.material.transparent=true;scene.add(grid);
+const sg=new THREE.BufferGeometry(),sp=[];for(let i=0;i<1500;i++)sp.push((Math.random()-.5)*200,Math.random()*100,(Math.random()-.5)*200);
+sg.setAttribute('position',new THREE.Float32BufferAttribute(sp,3));scene.add(new THREE.Points(sg,new THREE.PointsMaterial({size:.25,color:0x88aaff})));
+let group=new THREE.Group();scene.add(group);let bars=[];
+function build(data){
+ scene.remove(group);group=new THREE.Group();scene.add(group);bars=[];
+ const n=Math.max(...Object.values(data).map(a=>a.length));
+ TYPES.forEach((t,j)=>{(data[t[0]]||[]).forEach((o,i)=>{
+  const h=Math.max(o.v,.02)*2.2;const g=new THREE.BoxGeometry(.8,1,.8);g.translate(0,.5,0);
+  const col=new THREE.Color(t[2]);const m=new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:.25,metalness:.4,roughness:.3,transparent:true,opacity:.92});
+  const b=new THREE.Mesh(g,m);b.position.set((i-n/2)*1.05,0,(j-2)*4);b.scale.y=.001;b.userData={t:t[1],d:o.d,v:o.v,h,delay:i*12+j*30,c:col};group.add(b);bars.push(b);});});
+ const last=document.getElementById('kl');last.innerHTML="";let ld="";
+ TYPES.forEach(t=>{const a=data[t[0]]||[];const o=a[a.length-1];if(!o)return;ld=o.d;last.innerHTML+=`<div class="r"><i style="background:${t[2]}"></i>${t[1]}<b>${o.v.toFixed(3)}%</b></div>`});
+ document.getElementById('kd').textContent="Latest record: "+ld;}
+function parse(rows){const out={};TYPES.forEach(t=>out[t[0]]=[]);
+ rows.forEach(r=>{const v=parseFloat(r.avg_interest_rate_amt);if(out[r.security_desc]&&!isNaN(v))out[r.security_desc].push({d:r.record_date,v});});
+ TYPES.forEach(t=>{out[t[0]].sort((a,b)=>a.d<b.d?-1:1);out[t[0]]=out[t[0]].slice(-MONTHS);});return out;}
+const st=(m,ok)=>{document.getElementById('st').textContent=m;document.getElementById('dot').style.background=ok?'#3dff9a':'#ff5c5c'};
+async function load(){st("Loading live Treasury data…",false);
+ try{const r=await fetch(API);if(!r.ok)throw new Error(r.status);const j=await r.json();const d=parse(j.data);
+  if(!Object.values(d).some(a=>a.length))throw new Error("empty");build(d);st("Live data · updated "+new Date().toLocaleString(),true);}
+ catch(e){st("Could not reach Treasury API ("+e.message+"). No data shown; press Refresh.",false);}}
+document.getElementById('rf').onclick=load;
+document.getElementById('au').onclick=e=>{ctl.autoRotate=!ctl.autoRotate;e.target.textContent="Auto-rotate: "+(ctl.autoRotate?"on":"off")};
+setInterval(load,6*3600*1000);
+const ray=new THREE.Raycaster(),mv=new THREE.Vector2(),tip=document.getElementById('tip');let hov=null;
+addEventListener('pointermove',e=>{mv.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);tip.style.left=e.clientX+14+'px';tip.style.top=e.clientY+14+'px';});
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)});
+let f=0;(function loop(){requestAnimationFrame(loop);f++;
+ bars.forEach(b=>{if(f>b.userData.delay){b.scale.y+=(b.userData.h-b.scale.y)*.08}});
+ ray.setFromCamera(mv,cam);const hit=ray.intersectObjects(bars)[0];
+ if(hov&&(!hit||hit.object!==hov)){hov.material.emissiveIntensity=.25;hov=null;tip.style.display='none'}
+ if(hit){hov=hit.object;hov.material.emissiveIntensity=1;const u=hov.userData;tip.style.display='block';tip.innerHTML=`<b>${u.t}</b><br>${u.d}<br>${u.v.toFixed(3)}%`}
+ ctl.update();ren.render(scene,cam);})();
+load();
+</script></body></html>
