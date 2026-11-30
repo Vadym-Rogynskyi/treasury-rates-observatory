@@ -19,7 +19,6 @@ const dateFull = new Intl.DateTimeFormat('en-US', {month:'long', year:'numeric',
 const dateShort = new Intl.DateTimeFormat('en-US', {month:'short', year:'2-digit', timeZone:'UTC'});
 const monthName = (key, fmt = dateFull) => fmt.format(new Date(key + '-01T00:00:00Z'));
 const rateLabel = o => o ? `${o.raw}%` : '—';
-const cacheKey = 'treasury-observatory-fiscaldata-v2';
 const home = {yaw:-.30, tilt:.73, zoom:1};
 let camera = {...home}, mode = '3d', data = [], visible = [], displayCount = 36, selection = null;
 let selected = 0, orbiting = false, frame = 0, renderedAt = 0, dirty = true, w = 0, h = 0;
@@ -130,7 +129,6 @@ async function refresh() {
     const keep = selected === last() ? null : visible[selected]?.key;
     data = next;
     loadWindow(keep);
-    try { localStorage.setItem(cacheKey, JSON.stringify(rows)); } catch { /* Browser storage is optional. */ }
     const clock = new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',timeZoneName:'short'});
     setStatus('Official Treasury feed · checked ' + clock.format(new Date()), 'live');
   } catch {
@@ -418,9 +416,5 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) invalida
 reduced.addEventListener('change',e=>{if(e.matches)setOrbit(false);});
 new ResizeObserver(size).observe(canvas);
 document.fonts.ready.then(invalidate);
-try {
-  const cached=localStorage.getItem(cacheKey);
-  if(cached) {data=normalize(JSON.parse(cached));loadWindow();}
-} catch { /* Initial access must work even when storage is blocked. */ }
 refresh();
 setInterval(refresh,6*60*60*1000);
